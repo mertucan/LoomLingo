@@ -18,11 +18,11 @@ import { GeminiOptions, generateJson, Part } from "./gemini";
  * times the tokens without finding more.
  */
 type VideoCue = Omit<Cue, "start" | "end"> & { start: string; end: string; kind: CueKind };
-type VideoAnswer = { sourceLanguage: string; cues: VideoCue[] };
+type VideoAnswer = { sourceLanguage: string; title?: string; cues: VideoCue[] };
 const cueProperties = { kind: { type: "string", enum: ["speech", "screen"] }, start: { type: "string" }, end: { type: "string" }, original: { type: "string" }, turkish: { type: "string" }, spoken: { type: "string" } };
 const SCHEMA = {
   type: "object",
-  properties: { sourceLanguage: { type: "string" }, cues: { type: "array", items: { type: "object", properties: cueProperties, required: ["kind", "start", "end", "original", "turkish"] } } },
+  properties: { sourceLanguage: { type: "string" }, title: { type: "string" }, cues: { type: "array", items: { type: "object", properties: cueProperties, required: ["kind", "start", "end", "original", "turkish"] } } },
   required: ["sourceLanguage", "cues"],
 };
 
@@ -38,6 +38,7 @@ ${TIMES}
 - turkish: doğal ve eksiksiz Türkçe çevirisi.
 - spoken: turkish metni satırın süresinde rahatça okunamayacak kadar uzunsa (saniye başına 14 karakterden fazla) doldur; aynı anlamı veren, sesli okunacak kısa Türkçe sürüm. Teknik terimleri ve sayıları koru. Kısaysa boş bırak.
 Konuşmayı ve yazıları özetleme ya da kısaltma: her birini sırasıyla ve eksiksiz ver; tekrarlar ve "bakın", "tamam mı" gibi sözler de dahil. Konuşmanın zaten söylediği bir yazıyı (konuşmanın ekrandaki altyazısı gibi) ayrıca ekleme. Müzik için satır yazma.
+title: videonun konusunu anlatan, en fazla 8 kelimelik Türkçe başlık.
 Ne konuşma ne de yazı varsa cues boş olsun.`;
 
 const SCREEN_ONLY_PROMPT = `Bu videonun konuşması ayrıca çevrildi. Sen yalnızca ekranda yazılı olarak verilen bilgiyi bul (kind hep "screen"). ${SCREEN_RULES}
@@ -50,10 +51,10 @@ Böyle bir yazı yoksa cues boş olsun.`;
 const mmss = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
 /** `url` is a YouTube link or an uploaded file's URI (then with its `mimeType`). */
-async function readVideo(options: GeminiOptions, url: string, lengthSeconds: number | null, prompt: string, sectionSeconds: number, onSection: (index: number, count: number) => void, mimeType?: string): Promise<{ sourceLanguage: string; cues: Cue[] }> {
+async function readVideo(options: GeminiOptions, url: string, lengthSeconds: number | null, prompt: string, sectionSeconds: number, onSection: (index: number, count: number) => void, mimeType?: string): Promise<{ sourceLanguage: string; title?: string; cues: Cue[] }> {
   const segments = planVideoSegments(lengthSeconds, sectionSeconds, sectionSeconds + 60) ?? [null];
   const valid = (value: VideoAnswer) => Array.isArray(value.cues);
-  const cues: Cue[] = []; let sourceLanguage = "";
+  const cues: Cue[] = []; let sourceLanguage = ""; let title: string | undefined;
   for (const [index, segment] of segments.entries()) {
     onSection(index, segments.length);
     const video: Part = { file_data: { file_uri: url, ...(mimeType ? { mime_type: mimeType } : {}) }, ...(segment ? { video_metadata: { start_offset: `${segment.startSeconds}s`, end_offset: `${segment.endSeconds}s` } } : {}) };
@@ -61,13 +62,13 @@ async function readVideo(options: GeminiOptions, url: string, lengthSeconds: num
     const answer = await generateJson<VideoAnswer>(options, [video, { text }], SCHEMA, valid);
     cues.push(...answer.cues.map(c => ({ ...c, kind: c.kind === "screen" ? "screen" as const : "speech" as const, start: parseTimestamp(c.start), end: parseTimestamp(c.end), spoken: c.spoken?.trim() || undefined }))
       .filter(c => Number.isFinite(c.start) && c.turkish.trim() && (!lengthSeconds || c.start < lengthSeconds + 2)));
-    sourceLanguage ||= answer.sourceLanguage;
+    sourceLanguage ||= answer.sourceLanguage; title ||= answer.title?.trim() || undefined;
   }
-  return { sourceLanguage, cues: splitLongCues(normalizeCues(cues, lengthSeconds)) };
+  return { sourceLanguage, title, cues: splitLongCues(normalizeCues(cues, lengthSeconds)) };
 }
 
 /** Speech and on-screen text, for videos without usable captions. Sections of about 3 minutes (see planVideoSegments). */
-export async function translateYoutubeVideo(options: GeminiOptions, url: string, lengthSeconds: number | null, onProgress: (message: string) => void, mimeType?: string): Promise<{ sourceLanguage: string; cues: Cue[] }> {
+export async function translateYoutubeVideo(options: GeminiOptions, url: string, lengthSeconds: number | null, onProgress: (message: string) => void, mimeType?: string): Promise<{ sourceLanguage: string; title?: string; cues: Cue[] }> {
   const result = await readVideo(options, url, lengthSeconds, PROMPT, 180, (index, count) =>
     onProgress(count > 1 ? `Bölüm ${index + 1}/${count} çevriliyor…` : "Video izleniyor ve Türkçeye çevriliyor… Bu birkaç dakika sürebilir."), mimeType);
   if (!result.cues.length) throw new UserFacingError("Bu videoda çevrilecek bir konuşma ya da yazı bulunamadı.", "video");

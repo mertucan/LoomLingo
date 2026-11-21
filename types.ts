@@ -12,6 +12,9 @@ export type TranslationResult = {
   cues?: Cue[]; lengthSeconds?: number | null;
   /** Made on first use of "Adımlar" and kept with the video. */
   steps?: Step[];
+  /** "file": a video from the phone (WhatsApp, gallery), kept in the app's storage. Missing means YouTube. */
+  source?: "youtube" | "file";
+  fileUri?: string; thumbnailUri?: string;
 };
 export type GlossaryEntry = { id: string; source: string; turkish: string };
 export type VoiceId = "device" | "piper-fahrettin" | "piper-fettah" | "piper-dfki";

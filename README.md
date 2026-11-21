@@ -64,10 +64,16 @@ link ─► local history (cache) ─► YouTube captions ─► Gemini text tra
    - Buttons named in an instruction keep their original name with a Turkish gloss, e.g. *"Manual Test" (Elle Test) butonuna basın*. Logos and menu text are left out.
    - For captioned videos, one extra request per 10 minutes looks only for on-screen text that the speech does not already say. If it fails, the speech translation is kept.
    - Tested on a 3.5-minute JEMA button-feeder video with only music and 21 written steps: all steps were found with their times in one request. High media resolution cost three times the tokens without finding more.
-12. **Backup** ([services/backup.ts](services/backup.ts)). Settings → "Geçmişi Yedekle" writes all translated videos, positions, the glossary and settings to one JSON file and opens the share sheet.
-   - Installing a new APK over the old one keeps everything anyway.
-   - The file is for uninstalling, resetting or changing phones.
-13. **Errors.** Every failure is shown in plain Turkish with a **Tekrar Dene** (retry) button. Failures covered: no internet, invalid link, video missing or not accessible, invalid or missing key, daily limit reached, and service busy. When a problem keeps happening, **Sorun bildir** (on the error card and in Settings) opens an e-mail with the app version, phone model and the last 25 logged events ([services/log.ts](services/log.ts)). The user only has to press send. The address comes from `EXPO_PUBLIC_SUPPORT_EMAIL` in `.env`.
+12. **Videos from the phone** ([services/localVideo.ts](services/localVideo.ts), [components/LocalVideo.tsx](components/LocalVideo.tsx)). A video can be shared from WhatsApp (Paylaş → Loom Lingo) or picked with "Telefondan Video Seç", which uses Android's photo picker and needs no permission.
+   - The file is copied into the app's storage, then uploaded to the Gemini Files API (free; Google deletes it after 48 hours) and translated like a video without captions, on-screen text included. Gemini also writes a short Turkish title.
+   - It plays in the native player (`expo-video`). That player takes the same commands as the YouTube one, so subtitles, the Turkish voice, Adımlar, Soru sor, slow motion and resume all work.
+   - Sharing the same file again opens the saved translation. Deleting it from History deletes the file too.
+   - Videos over 50 MB ask first.
+13. **Backup and restore** ([services/backup.ts](services/backup.ts)).
+   - Settings → "Geçmişi Yedekle" writes all translated videos, positions, the glossary and settings to one JSON file and opens the share sheet.
+   - "Yedekten Geri Yükle" (or sharing the file to the app) adds the videos that are missing, keeps the furthest position and adds missing glossary terms. Nothing on the phone is deleted.
+   - Installing a new APK over the old one keeps everything anyway. Videos from the phone are not inside the backup, only their translations.
+14. **Errors.** Every failure is shown in plain Turkish with a **Tekrar Dene** (retry) button. Failures covered: no internet, invalid link, video missing or not accessible, invalid or missing key, daily limit reached, and service busy. When a problem keeps happening, **Sorun bildir** (on the error card and in Settings) opens an e-mail with the app version, phone model and the last 25 logged events ([services/log.ts](services/log.ts)). The user only has to press send. The address comes from `EXPO_PUBLIC_SUPPORT_EMAIL` in `.env`.
 
 [services/pipeline.ts](services/pipeline.ts) wires these steps together. [services/gemini.ts](services/gemini.ts) holds the shared Gemini client and the textile-domain system instruction, which also carries the user's glossary.
 

@@ -1,11 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
+import * as DocumentPicker from "expo-document-picker";
 import * as Updates from "expo-updates";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Button } from "../components/Button";
 import { Header } from "../components/Header";
 import { card, colors, font, radius } from "../components/theme";
-import { shareBackup } from "../services/backup";
+import { askToRestore, shareBackup } from "../services/backup";
 import { canReport, logEvent, sendReport } from "../services/log";
 import { getSettings, saveSettings } from "../services/settings";
 import { currentRelease } from "../services/updates";
@@ -28,6 +29,11 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   }, []);
   useEffect(() => { void getSettings().then(setSettings); void refreshVoices(); }, [refreshVoices]);
   if (!settings) return null;
+  const restore = async () => {
+    const picked = await DocumentPicker.getDocumentAsync({ type: ["application/json", "application/octet-stream", "*/*"], copyToCacheDirectory: true });
+    const file = picked.canceled ? null : picked.assets[0];
+    if (file) askToRestore(file.uri);
+  };
   const backUp = async () => {
     setBackingUp(true);
     try { await shareBackup(); } catch (e) { logEvent(`Yedek: ${e instanceof Error ? e.message : String(e)}`); Alert.alert("Yedeklenemedi", "Tekrar deneyin."); }
@@ -100,7 +106,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 
     <Text style={styles.section}>Yedek</Text>
     <Button icon="cloud-upload-outline" label={backingUp ? "Hazırlanıyor…" : "Geçmişi Yedekle"} kind="secondary" disabled={backingUp} onPress={() => void backUp()} />
-    <Text style={styles.help}>Çevrilen videolar bir dosyaya kaydedilir; WhatsApp'tan gönderebilir ya da Drive'a kaydedebilirsiniz.</Text>
+    <Button icon="cloud-download-outline" label="Yedekten Geri Yükle" kind="secondary" onPress={() => void restore()} />
+    <Text style={styles.help}>Çevrilen videolar bir dosyaya kaydedilir; WhatsApp'tan gönderebilir ya da Drive'a kaydedebilirsiniz. Geri yüklerken telefondaki hiçbir şey silinmez.</Text>
 
     <Text style={styles.section}>Yardım</Text>
     {canReport() && <Button icon="mail-outline" label="Sorun Bildir" kind="secondary" onPress={() => void sendReport().then(ok => { if (!ok) Alert.alert("E-posta uygulaması bulunamadı"); })} />}

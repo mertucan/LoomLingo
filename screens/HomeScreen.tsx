@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
+import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Button, Row, Tile } from "../components/Button";
@@ -10,7 +11,8 @@ import { VideoCard } from "../components/VideoCard";
 import { getHistoryItems } from "../services/cache";
 import { getPositions } from "../services/positions";
 import { logEvent } from "../services/log";
-import { translateVideo } from "../services/pipeline";
+import { importVideo } from "../services/localVideo";
+import { translateLocalVideo, translateVideo } from "../services/pipeline";
 import { quotaUsedUpUntil } from "../services/quota";
 import { TranslationResult, UserFacingError } from "../types";
 import { parseYoutubeLink } from "../utils/youtubeLink";
@@ -19,18 +21,22 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.fl
 const confirm = (title: string, message: string) => new Promise<boolean>(resolve =>
   Alert.alert(title, message, [{ text: "Hayır", style: "cancel", onPress: () => resolve(false) }, { text: "Evet", onPress: () => resolve(true) }], { cancelable: true, onDismiss: () => resolve(false) }));
 
-type Props = { onSearch: () => void; newRelease: string | null; onInstallUpdate: () => void; sharedText: string | null; onSharedTextHandled: () => void; onResult: (r: TranslationResult) => void; onHistory: () => void; onSettings: () => void };
-export function HomeScreen({ onSearch, newRelease, onInstallUpdate, sharedText, onSharedTextHandled, onResult, onHistory, onSettings }: Props) {
+/** A video handed to the app by another app (share) or picked from the gallery. */
+export type IncomingVideo = { uri: string; mimeType?: string | null; name?: string | null; lengthSeconds?: number | null };
+type Props = { sharedVideo: IncomingVideo | null; onSharedVideoHandled: () => void; onSearch: () => void; newRelease: string | null; onInstallUpdate: () => void; sharedText: string | null; onSharedTextHandled: () => void; onResult: (r: TranslationResult) => void; onHistory: () => void; onSettings: () => void };
+export function HomeScreen({ sharedVideo, onSharedVideoHandled, onSearch, newRelease, onInstallUpdate, sharedText, onSharedTextHandled, onResult, onHistory, onSettings }: Props) {
   const [link, setLink] = useState(""); const [progress, setProgress] = useState<string | null>(null); const [error, setError] = useState<string | null>(null);
   const [usedUpUntil, setUsedUpUntil] = useState<string | null>(null); const [last, setLast] = useState<TranslationResult | null>(null);
   const [lastPosition, setLastPosition] = useState(0);
   const busy = useRef(false);
+  /** The last video tried, so "Tekrar Dene" retries it (from the app's own copy once it was saved). */
+  const lastVideo = useRef<IncomingVideo | null>(null);
   const refresh = useCallback(() => { void quotaUsedUpUntil().then(setUsedUpUntil).catch(() => undefined); void getHistoryItems().then(async items => { const item = items[0] ?? null; setLast(item); setLastPosition(item ? (await getPositions())[item.videoId] ?? 0 : 0); }).catch(() => undefined); }, []);
   useEffect(refresh, [refresh]);
 
   const begin = useCallback(async (raw: string) => {
     if (busy.current) return;
-    setError(null);
+    setError(null); lastVideo.current = null;
     const parsed = parseYoutubeLink(raw);
     if (!parsed) { setError(raw.trim() ? "Bu bir YouTube linki değil." : "Önce YouTube'dan bir link kopyalayın."); return; }
     busy.current = true;
@@ -41,6 +47,29 @@ export function HomeScreen({ onSearch, newRelease, onInstallUpdate, sharedText, 
     }
     finally { busy.current = false; setProgress(null); refresh(); }
   }, [onResult, refresh]);
+  /** Saves the video in the app, uploads it and translates it, with progress on screen. */
+  const beginVideo = useCallback(async (incoming: IncomingVideo) => {
+    if (busy.current) return;
+    busy.current = true; setError(null); lastVideo.current = incoming;
+    try {
+      setProgress("Video telefona kaydediliyor…");
+      const video = await importVideo(incoming.uri, { name: incoming.name, mimeType: incoming.mimeType, lengthSeconds: incoming.lengthSeconds });
+      lastVideo.current = { uri: video.fileUri, mimeType: video.mimeType, name: incoming.name, lengthSeconds: video.lengthSeconds };
+      const result = await translateLocalVideo(video, { onProgress: setProgress, confirm });
+      if (result) onResult(result);
+    } catch (e) {
+      logEvent(`Telefon videosu: ${e instanceof UserFacingError ? e.userMessage : e instanceof Error ? e.message : String(e)}`);
+      setError(e instanceof UserFacingError ? e.userMessage : "Video çevrilemedi. Tekrar deneyin.");
+    } finally { busy.current = false; setProgress(null); refresh(); }
+  }, [onResult, refresh]);
+  useEffect(() => { if (sharedVideo) { onSharedVideoHandled(); void beginVideo(sharedVideo); } }, [sharedVideo, onSharedVideoHandled, beginVideo]);
+  const pickVideo = async () => {
+    // Android's photo picker: no storage permission needed.
+    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], quality: 1 });
+    const asset = picked.canceled ? null : picked.assets[0];
+    if (asset) void beginVideo({ uri: asset.uri, mimeType: asset.mimeType, name: asset.fileName, lengthSeconds: asset.duration ? asset.duration / 1000 : null });
+  };
+
   useEffect(() => { if (sharedText) { onSharedTextHandled(); setLink(sharedText); void begin(sharedText); } }, [sharedText, onSharedTextHandled, begin]);
   const pasteAndStart = async () => { const text = await Clipboard.getStringAsync(); setLink(text); await begin(text); };
 
@@ -57,9 +86,10 @@ export function HomeScreen({ onSearch, newRelease, onInstallUpdate, sharedText, 
     <Button size="large" icon="clipboard-outline" label="Linki Yapıştır ve Başla" onPress={() => void pasteAndStart()} disabled={!!progress} />
     <Text style={styles.hint}>YouTube'da Paylaş → Bağlantıyı kopyala, sonra bu butona basın.</Text>
     <Button icon="search" label="Video Ara" kind="secondary" onPress={onSearch} disabled={!!progress} />
+    <Button icon="film-outline" label="Telefondan Video Seç" kind="secondary" onPress={() => void pickVideo()} disabled={!!progress} />
 
     {progress && <ProgressCard message={progress} />}
-    {error && !progress && <ErrorCard message={error} onRetry={() => void begin(link)} reportable />}
+    {error && !progress && <ErrorCard message={error} onRetry={() => void (lastVideo.current ? beginVideo(lastVideo.current) : begin(link))} reportable />}
     {usedUpUntil && !progress && !error && <ErrorCard tone="warning" message={`Bugünkü çeviri hakkı doldu, ${usedUpUntil} yenilenir. Geçmişteki videolar izlenebilir.`} />}
 
     {last && !progress && <><Text style={styles.section}>Son video</Text><VideoCard item={last} progress={last.lengthSeconds ? lastPosition / last.lengthSeconds : 0} detail={lastPosition >= 10 ? `Kaldığı yer: ${clock(lastPosition)}` : `${last.sourceLanguage} · Türkçe`} onPress={() => onResult(last)} /></>}

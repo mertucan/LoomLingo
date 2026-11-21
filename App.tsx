@@ -4,13 +4,14 @@ import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, Alert, AppState, BackHandler, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { colors, font } from "./components/theme";
-import { useShareIntent } from "./hooks/useShareIntent";
+import { Shared, useShareIntent } from "./hooks/useShareIntent";
+import { askToRestore } from "./services/backup";
 import { removeCached } from "./services/cache";
 import { getPositions, resumeFrom } from "./services/positions";
 import { installCrashLogging } from "./services/log";
 import { findNewRelease, installNewRelease, setUpUpdates } from "./services/updates";
 import { AskScreen } from "./screens/AskScreen";
-import { HomeScreen } from "./screens/HomeScreen";
+import { HomeScreen, IncomingVideo } from "./screens/HomeScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
 import { ResultScreen } from "./screens/ResultScreen";
 import { SearchScreen } from "./screens/SearchScreen";
@@ -26,7 +27,7 @@ const WATCH_CHILDREN: Page[] = ["read", "steps", "ask"];
 
 export default function App() {
   const [page, setPage] = useState<Page>("home"); const [result, setResult] = useState<TranslationResult | null>(null);
-  const [sharedText, setSharedText] = useState<string | null>(null);
+  const [sharedText, setSharedText] = useState<string | null>(null); const [sharedVideo, setSharedVideo] = useState<IncomingVideo | null>(null);
   const [startAt, setStartAt] = useState(0); const [updating, setUpdating] = useState(false);
   const [newRelease, setNewRelease] = useState<string | null>(null);
   /** Opens a video where it was left last time. */
@@ -66,11 +67,16 @@ export default function App() {
     setUpdating(true);
     void installNewRelease().catch(() => { setUpdating(false); Alert.alert("Güncellenemedi", "İnternet bağlantısını kontrol edip tekrar deneyin."); });
   };
-  useShareIntent(useCallback((text: string) => { setSharedText(text); setPage("home"); }, []));
+  // Shared from another app: a YouTube link or a video goes to Home to be translated; a backup file asks to be restored.
+  useShareIntent(useCallback((shared: Shared) => {
+    if (shared.kind === "backup") { askToRestore(shared.uri); return; }
+    if (shared.kind === "video") setSharedVideo({ uri: shared.uri, mimeType: shared.mimeType }); else setSharedText(shared.text);
+    setPage("home");
+  }, []));
 
   if (updating) return <View style={styles.updating}><ActivityIndicator size="large" color={colors.primary} /><Text style={styles.updatingText}>Uygulama güncelleniyor…</Text></View>;
   return <SafeAreaProvider><SafeAreaView style={styles.safe}><StatusBar style="dark" />
-    {page === "home" && <HomeScreen newRelease={newRelease} onInstallUpdate={installUpdate} sharedText={sharedText} onSharedTextHandled={() => setSharedText(null)} onResult={watch} onHistory={() => setPage("history")} onSettings={() => setPage("settings")} onSearch={() => setPage("search")} />}
+    {page === "home" && <HomeScreen sharedVideo={sharedVideo} onSharedVideoHandled={() => setSharedVideo(null)} newRelease={newRelease} onInstallUpdate={installUpdate} sharedText={sharedText} onSharedTextHandled={() => setSharedText(null)} onResult={watch} onHistory={() => setPage("history")} onSettings={() => setPage("settings")} onSearch={() => setPage("search")} />}
     {page === "search" && <SearchScreen onBack={home} onPick={translateFound} />}
     {page === "history" && <HistoryScreen onOpen={watch} onBack={home} />}
     {page === "settings" && <SettingsScreen onBack={home} />}

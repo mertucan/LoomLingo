@@ -2,7 +2,7 @@
   "expo": {
     "name": "Loom Lingo",
     "slug": "loom-lingo",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "default",
     "userInterfaceStyle": "light",
     "scheme": "loomlingo",
@@ -20,7 +20,10 @@
           "android": {
             "enabled": true,
             "singleShareMimeTypes": [
-              "text/plain"
+              "text/plain",
+              "video/*",
+              "application/json",
+              "application/octet-stream"
             ]
           }
         }
@@ -53,13 +56,20 @@
         {
           "color": "#0B3B60"
         }
+      ],
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": false
+        }
       ]
     ],
     "extra": {
       "eas": {
         "projectId": "4cc54627-093d-4a7f-bd5f-8e47592e92c6"
       },
-      "release": "1.1.5"
+      "release": "1.2.0"
     },
     "icon": "./assets/icon.png",
     "runtimeVersion": {

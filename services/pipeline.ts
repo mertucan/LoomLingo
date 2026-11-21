@@ -5,6 +5,7 @@ import { ParsedYoutubeLink } from "../utils/youtubeLink";
 import { getCached, saveCached } from "./cache";
 import { GeminiOptions } from "./gemini";
 import { readScreenText, translateYoutubeVideo } from "./geminiVideo";
+import { LARGE_VIDEO_BYTES, LocalVideo, uploadToGemini } from "./localVideo";
 import { logEvent } from "./log";
 import { isExhaustedToday, quotaUsedUpUntil, recordDailyQuota } from "./quota";
 import { getApiKey, getSettings } from "./settings";
@@ -74,7 +75,35 @@ export async function translateVideo(link: ParsedYoutubeLink, { onProgress, conf
     const translated = useCaptions && captions
       ? { ...await withScreenText(options, link.canonicalUrl, info.lengthSeconds, await translateCaptions(options, captions, onProgress), onProgress), method: "captions" as const }
       : { ...await translateYoutubeVideo(options, link.canonicalUrl, info.lengthSeconds, onProgress), method: "gemini-video" as const };
-    const result: TranslationResult = { ...base, ...translated, paragraphs: cuesToParagraphs(translated.cues) };
+    // The YouTube title is kept; Gemini's Turkish title is only used for videos from the phone.
+    const { sourceLanguage, cues, method } = translated;
+    const result: TranslationResult = { ...base, sourceLanguage, cues, method, paragraphs: cuesToParagraphs(cues) };
+    await saveCached(result);
+    return result;
+  } catch (error) {
+    if (error instanceof UserFacingError && error.code === "quota") throw new UserFacingError(`${error.userMessage} ${resetText()} yenilenir.`, "quota");
+    throw error;
+  }
+}
+
+/**
+ * A video from the phone (shared or picked): saved translation first, otherwise
+ * upload it to Gemini and read speech and on-screen text from it.
+ */
+export async function translateLocalVideo(video: LocalVideo, { onProgress, confirm }: PipelineCallbacks): Promise<TranslationResult | null> {
+  const saved = await getCached(video.id);
+  if (saved?.cues) return saved;
+  const options = await geminiOptions(onProgress);
+  if (video.sizeBytes > LARGE_VIDEO_BYTES && !(await confirm("Büyük video", `Bu video ${Math.round(video.sizeBytes / 1024 / 1024)} MB. Yüklemesi uzun sürer; Wi-Fi'de olmanız iyi olur. Devam edilsin mi?`))) return null;
+  if ((video.lengthSeconds ?? 0) > 3600 && !(await confirm("Uzun video", `${Math.round((video.lengthSeconds ?? 0) / 60)} dakikalık bir video. Çevirisi uzun sürer ve günlük hakkın çoğunu kullanabilir. Çevrilsin mi?`))) return null;
+  try {
+    const uri = await uploadToGemini(options.apiKey, video, onProgress);
+    const translated = await translateYoutubeVideo(options, uri, video.lengthSeconds, onProgress, video.mimeType);
+    const result: TranslationResult = {
+      videoId: video.id, url: video.fileUri, title: translated.title ?? video.title, sourceLanguage: translated.sourceLanguage,
+      cues: translated.cues, paragraphs: cuesToParagraphs(translated.cues), createdAt: new Date().toISOString(), method: "gemini-video",
+      lengthSeconds: video.lengthSeconds, source: "file", fileUri: video.fileUri, thumbnailUri: video.thumbnailUri,
+    };
     await saveCached(result);
     return result;
   } catch (error) {

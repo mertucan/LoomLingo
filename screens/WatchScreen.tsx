@@ -8,6 +8,7 @@ import { Button, Row, Tile } from "../components/Button";
 import { Header } from "../components/Header";
 import { ErrorCard } from "../components/ErrorCard";
 import { colors, font } from "../components/theme";
+import { LocalVideo } from "../components/LocalVideo";
 import { VideoStatus, YoutubeVideo, YoutubeVideoHandle } from "../components/YoutubeVideo";
 import { DubController, DubView } from "../services/dubController";
 import { logEvent } from "../services/log";
@@ -121,13 +122,17 @@ export function WatchScreen({ result, startAt, onBack, onRead, onSteps, onAsk, o
   const waiting = view.waiting && <Text style={styles.waiting}>{view.waiting === "voice" ? "Türkçe cümle tamamlanıyor…" : "Türkçe ses hazırlanıyor…"}</Text>;
   const fontStep = (delta: number) => void change({ fontScale: Math.min(1.8, Math.max(0.8, Math.round((settings.fontScale + delta) * 10) / 10)) });
 
-  if (playerError) return <View style={styles.root}><Header title="İzle" onBack={onBack} /><ScrollView contentContainerStyle={styles.padded}><ErrorCard message={playerError} /><Button icon="logo-youtube" label="YouTube'da Aç" onPress={() => void Linking.openURL(result.url)} /><Button icon="document-text-outline" label="Metni Oku" kind="secondary" onPress={() => onRead(lastTime.current)} /></ScrollView></View>;
+  const fromPhone = result.source === "file";
+  if (playerError) return <View style={styles.root}><Header title="İzle" onBack={onBack} /><ScrollView contentContainerStyle={styles.padded}><ErrorCard message={playerError} />{!fromPhone && <Button icon="logo-youtube" label="YouTube'da Aç" onPress={() => void Linking.openURL(result.url)} />}<Button icon="document-text-outline" label="Metni Oku" kind="secondary" onPress={() => onRead(lastTime.current)} /></ScrollView></View>;
   return <View style={[styles.root, big && styles.bigRoot]}>
     <StatusBar hidden={big} />
     {!big && <Header title={result.title} onBack={onBack} />}
     <View style={{ width: videoWidth, height: videoHeight }}>
-      <YoutubeVideo ref={video} videoId={result.videoId} width={videoWidth} height={videoHeight} muted={voiceOn} startSeconds={startAt} onStatus={onStatus}
-        onError={() => { logEvent(`Video oynatılamadı: ${result.videoId}`); setPlayerError("Bu video uygulamada oynatılamıyor. Metni okuyabilir ya da YouTube'da açabilirsiniz."); }} />
+      {fromPhone
+        ? <LocalVideo ref={video} uri={result.fileUri ?? result.url} width={videoWidth} height={videoHeight} muted={voiceOn} startSeconds={startAt} onStatus={onStatus}
+          onError={() => { logEvent(`Telefondaki video açılamadı: ${result.videoId}`); setPlayerError("Video dosyası açılamadı; silinmiş olabilir. Türkçe metni okuyabilirsiniz."); }} />
+        : <YoutubeVideo ref={video} videoId={result.videoId} width={videoWidth} height={videoHeight} muted={voiceOn} startSeconds={startAt} onStatus={onStatus}
+          onError={() => { logEvent(`Video oynatılamadı: ${result.videoId}`); setPlayerError("Bu video uygulamada oynatılamıyor. Metni okuyabilir ya da YouTube'da açabilirsiniz."); }} />}
       {big && view.index >= 0 && <View style={styles.overlay} pointerEvents="none">{screenLabel}<Text style={[styles.subtitle, { fontSize: size, lineHeight: size * 1.35 }]}>{subtitle}</Text>{waiting}</View>}
       {big && <Pressable style={styles.exitBig} onPress={() => setBigScreen(false)} accessibilityRole="button" accessibilityLabel="Küçült"><Ionicons name="contract-outline" size={26} color="#fff" /></Pressable>}
     </View>
