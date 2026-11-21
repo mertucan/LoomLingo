@@ -9,6 +9,7 @@ import { Header } from "../components/Header";
 import { ErrorCard } from "../components/ErrorCard";
 import { colors, font } from "../components/theme";
 import { LocalVideo } from "../components/LocalVideo";
+import { SeekBar } from "../components/SeekBar";
 import { VideoStatus, YoutubeVideo, YoutubeVideoHandle } from "../components/YoutubeVideo";
 import { DubController, DubView } from "../services/dubController";
 import { logEvent } from "../services/log";
@@ -70,10 +71,14 @@ export function WatchScreen({ result, startAt, onBack, onRead, onSteps, onAsk, o
    * on the video plays or pauses it, and pauses made by the voice sync (controller.waiting) are ignored.
    */
   const lastSaved = useRef(0);
+  /** For the tap layer and the seek bar: whole seconds only, so the screen redraws once a second, not four times. */
+  const paused = useRef(true); const [position, setPosition] = useState(startAt); const [duration, setDuration] = useState(result.lengthSeconds ?? 0);
   const onStatus = useCallback((status: VideoStatus) => {
     setAd(status.ad);
     if (status.ad) return;
-    lastTime.current = status.time;
+    lastTime.current = status.time; paused.current = status.paused || status.ended;
+    setPosition(Math.floor(status.time));
+    if (status.duration && status.duration > 0) setDuration(Math.round(status.duration));
     // Remember where the video is, every few seconds and at the end ("kaldığı yerden devam").
     if (status.ended) void savePosition(result.videoId, 0);
     else if (Math.abs(status.time - lastSaved.current) >= 5) { lastSaved.current = status.time; void savePosition(result.videoId, status.time); }
@@ -102,7 +107,18 @@ export function WatchScreen({ result, startAt, onBack, onRead, onSteps, onAsk, o
   }, [big, setBigScreen]);
 
   const change = async (patch: Partial<Settings>) => { if (!settings) return; const next = { ...settings, ...patch }; setSettings(next); await saveSettings(next); };
-  const back10 = () => { controller.current?.userPaused(); video.current?.seekTo(lastTime.current - 10); };
+  const seek = (seconds: number) => { controller.current?.userPaused(); video.current?.seekTo(seconds); setPosition(Math.floor(seconds)); };
+  const back10 = () => seek(Math.max(0, lastTime.current - 10));
+  /** A tap on the video plays or pauses it; a big ▶ or ⏸ shows for a moment. Waiting for the voice counts as paused by the app, so a tap then stops for good. */
+  const [flash, setFlash] = useState<"play" | "pause" | null>(null); const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
+  const tapVideo = () => {
+    const c = controller.current; const play = paused.current && !c?.waiting;
+    if (play) video.current?.play(); else { c?.userPaused(); video.current?.pause(); }
+    setFlash(play ? "play" : "pause");
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(null), 700);
+  };
   const voiceOn = !!settings?.dubbing && !voiceBroken;
   const toggleDubbing = () => {
     if (!settings) return;
@@ -133,9 +149,14 @@ export function WatchScreen({ result, startAt, onBack, onRead, onSteps, onAsk, o
           onError={() => { logEvent(`Telefondaki video açılamadı: ${result.videoId}`); setPlayerError("Video dosyası açılamadı; silinmiş olabilir. Türkçe metni okuyabilirsiniz."); }} />
         : <YoutubeVideo ref={video} videoId={result.videoId} width={videoWidth} height={videoHeight} muted={voiceOn} startSeconds={startAt} onStatus={onStatus}
           onError={() => { logEvent(`Video oynatılamadı: ${result.videoId}`); setPlayerError("Bu video uygulamada oynatılamıyor. Metni okuyabilir ya da YouTube'da açabilirsiniz."); }} />}
+      {/* Off during ads, so YouTube's own ad buttons can be tapped. */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={tapVideo} pointerEvents={ad ? "none" : "auto"} accessibilityRole="button" accessibilityLabel="Oynat veya durdur">
+        {flash && <View style={styles.flash}><Ionicons name={flash === "play" ? "play" : "pause"} size={54} color="#fff" /></View>}
+      </Pressable>
       {big && view.index >= 0 && <View style={styles.overlay} pointerEvents="none">{screenLabel}<Text style={[styles.subtitle, { fontSize: size, lineHeight: size * 1.35 }]}>{subtitle}</Text>{waiting}</View>}
       {big && <Pressable style={styles.exitBig} onPress={() => setBigScreen(false)} accessibilityRole="button" accessibilityLabel="Küçült"><Ionicons name="contract-outline" size={26} color="#fff" /></Pressable>}
     </View>
+    {!big && <SeekBar position={position} duration={duration} onSeek={seek} />}
     {!big && <ScrollView contentContainerStyle={styles.content}>
       <View style={styles.subtitleBox} accessibilityLiveRegion="polite">
         {screenLabel}
@@ -170,6 +191,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   bigRoot: { backgroundColor: "#000", alignItems: "center", justifyContent: "center" },
   overlay: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.72)", paddingHorizontal: 24, paddingVertical: 10 },
+  flash: { position: "absolute", top: "50%", left: "50%", width: 96, height: 96, marginLeft: -48, marginTop: -48, borderRadius: 48, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" },
   exitBig: { position: "absolute", top: 10, right: 10, width: 52, height: 52, borderRadius: 26, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" },
   content: { paddingBottom: 30, backgroundColor: colors.background },
   padded: { paddingHorizontal: 16, paddingBottom: 24 },

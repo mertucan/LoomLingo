@@ -69,7 +69,7 @@
       "eas": {
         "projectId": "4cc54627-093d-4a7f-bd5f-8e47592e92c6"
       },
-      "release": "1.2.0"
+      "release": "1.2.1"
     },
     "icon": "./assets/icon.png",
     "runtimeVersion": {

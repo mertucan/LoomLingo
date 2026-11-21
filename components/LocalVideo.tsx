@@ -7,7 +7,8 @@ import { VideoStatus, YoutubeVideoHandle } from "./YoutubeVideo";
 type Props = { uri: string; width: number; height: number; muted: boolean; startSeconds?: number; onStatus: (status: VideoStatus) => void; onError: () => void };
 
 /**
- * Plays a video saved on the phone with the native player. It takes the same
+ * Plays a video saved on the phone with the native player, without its own
+ * buttons (the watch screen has a tap layer and a seek bar). It takes the same
  * commands and reports the same status as YoutubeVideo, so the watch screen,
  * the voice sync and resume work unchanged.
  */
@@ -25,7 +26,7 @@ export const LocalVideo = forwardRef<YoutubeVideoHandle, Props>(function LocalVi
   const { status } = useEvent(player, "statusChange", { status: player.status });
   useEffect(() => { if (status === "error") onError(); }, [status, onError]);
   useEffect(() => {
-    const report = (ended = false) => onStatus({ time: player.currentTime, paused: !player.playing, ended, ad: false });
+    const report = (ended = false) => onStatus({ time: player.currentTime, paused: !player.playing, ended, ad: false, duration: player.duration });
     const subscriptions = [
       player.addListener("timeUpdate", () => report()),
       player.addListener("playingChange", () => report()),
@@ -34,6 +35,6 @@ export const LocalVideo = forwardRef<YoutubeVideoHandle, Props>(function LocalVi
     return () => subscriptions.forEach(s => s.remove());
   }, [player, onStatus]);
 
-  return <VideoView player={player} style={[styles.video, { width, height }]} nativeControls contentFit="contain" fullscreenOptions={{ enable: false }} allowsPictureInPicture={false} />;
+  return <VideoView player={player} style={[styles.video, { width, height }]} nativeControls={false} contentFit="contain" fullscreenOptions={{ enable: false }} allowsPictureInPicture={false} />;
 });
 const styles = StyleSheet.create({ video: { backgroundColor: "#000" } });
