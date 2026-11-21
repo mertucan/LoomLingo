@@ -72,11 +72,14 @@ export function splitLongCues(cues: Cue[], maxSeconds = 9, maxChars = 120): Cue[
     const total = pieces.reduce((sum, p) => sum + p.length, 0); let start = cue.start;
     return pieces.map((turkish, i) => {
       const end = i === pieces.length - 1 ? cue.end : start + (cue.end - cue.start) * turkish.length / total;
-      const piece: Cue = { start, end, original: i === 0 ? cue.original : "", turkish };
+      const piece: Cue = { start, end, original: i === 0 ? cue.original : "", turkish, ...(cue.kind ? { kind: cue.kind } : {}) };
       start = end; return piece;
     });
   });
 }
+
+/** On-screen text is marked in the reading view, so it is not mistaken for speech. */
+const readable = (cue: Cue) => cue.kind === "screen" ? `📝 ${cue.turkish}` : cue.turkish;
 
 /** Reading-screen paragraphs built from cues. */
 export function cuesToParagraphs(cues: Cue[], maxChars = 450): TimestampedParagraph[] {
@@ -84,8 +87,8 @@ export function cuesToParagraphs(cues: Cue[], maxChars = 450): TimestampedParagr
   let current: TimestampedParagraph | null = null;
   for (const cue of cues) {
     if (!current || current.turkish.length + cue.turkish.length > maxChars) {
-      current = { startSeconds: Math.floor(cue.start), original: cue.original, turkish: cue.turkish }; paragraphs.push(current);
-    } else { current.original += ` ${cue.original}`; current.turkish += ` ${cue.turkish}`; }
+      current = { startSeconds: Math.floor(cue.start), original: cue.original, turkish: readable(cue) }; paragraphs.push(current);
+    } else { current.original += ` ${cue.original}`; current.turkish += ` ${readable(cue)}`; }
   }
   return paragraphs;
 }
@@ -139,7 +142,7 @@ export const spokenBudget = (seconds: number) => Math.max(12, Math.floor(seconds
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 /** The Turkish translation as "[m:ss] text" lines: the context Gemini gets for steps and questions. */
 export function transcriptForPrompt(cues: Cue[], maxChars = 60000): string {
-  const lines = cues.map(c => `[${clock(c.start)}] ${c.turkish}`);
+  const lines = cues.map(c => `[${clock(c.start)}]${c.kind === "screen" ? " (ekranda yazan)" : ""} ${c.turkish}`);
   let text = lines.join("\n");
   // Very long videos: keep every other line rather than cutting the end off.
   for (let step = 2; text.length > maxChars && step < 10; step++) text = lines.filter((_, i) => i % step === 0).join("\n");

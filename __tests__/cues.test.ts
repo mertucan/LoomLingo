@@ -93,3 +93,9 @@ test("the voice leaves out caption notes and stays silent when nothing is left",
 test("the voice reads units as words", () => {
   expect(planSpeech(cue(0, 6, "Sıklığı 2,5 mm yapın."), 7, 1, 14).text).toBe("Sıklığı 2,5 milimetre yapın.");
 });
+
+test("on-screen text keeps its mark when split and is marked in the reading view", () => {
+  const screen = { start: 0, end: 20, original: "x", turkish: "Birinci adım burada bitiyor. İkinci adım burada bitiyor.", kind: "screen" as const };
+  expect(splitLongCues([screen], 9, 40).map(c => c.kind)).toEqual(["screen", "screen"]);
+  expect(cuesToParagraphs([cue(0, 2, "Merhaba."), { ...cue(2, 4, "Kamerayı açın."), kind: "screen" as const }])[0]?.turkish).toBe("Merhaba. 📝 Kamerayı açın.");
+});

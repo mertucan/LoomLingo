@@ -4,7 +4,7 @@ import { DubVoice } from "./voices";
 
 export type VideoControls = { pause: () => void; resume: () => void };
 /** What the screen shows: the cue on screen and whether the video is waiting for the voice. */
-export type DubView = { index: number; text: string; waiting: "voice" | "preparing" | null };
+export type DubView = { index: number; text: string; waiting: "voice" | "preparing" | null; screen?: boolean };
 
 const SEEK_JUMP_SECONDS = 2.5;
 const PREFETCH = 3;
@@ -118,6 +118,6 @@ export class DubController {
   private emit(index: number): void {
     const cue = this.cues[index];
     const text = !cue ? "" : this.enabled ? this.plans[index]?.text || cue.turkish : cue.turkish;
-    this.onView({ index, text, waiting: this.held });
+    this.onView({ index, text, waiting: this.held, screen: cue?.kind === "screen" });
   }
 }

@@ -50,3 +50,7 @@ Thumbs.db
 
 # Personal notes
 old_chat.md
+
+# Sample videos used for testing
+*.mp4
+*.mov

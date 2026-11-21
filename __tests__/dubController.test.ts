@@ -115,3 +115,12 @@ test("after repeated voice failures it tells the screen and continues with subti
   controller.tick(10.2); await flush();
   expect(last()).toMatchObject({ index: 2, text: "Üçüncü cümle.", waiting: null });
 });
+
+test("on-screen text is flagged for the subtitle label and spoken", async () => {
+  const fake = fakeVoice(); const views: DubView[] = [];
+  const controller = new DubController([{ start: 1, end: 4, original: "Open the camera", turkish: "Kamerayı açın.", kind: "screen" }], fake.voice, { pause: jest.fn(), resume: jest.fn() }, view => views.push(view), true, 1);
+  controller.tick(1.2); await flush();
+  expect(views.at(-1)).toMatchObject({ index: 0, text: "Kamerayı açın.", screen: true });
+  expect(fake.played).toEqual(["Kamerayı açın."]);
+  fake.finishClip();
+});

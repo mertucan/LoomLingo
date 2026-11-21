@@ -1,10 +1,11 @@
-import { TranslationResult, UserFacingError } from "../types";
-import { captionDensity, cuesToParagraphs } from "../utils/cues";
+import { Cue, TranslationResult, UserFacingError } from "../types";
+import { captionDensity, cuesToParagraphs, normalizeCues } from "../utils/cues";
 import { resetText } from "../utils/quota";
 import { ParsedYoutubeLink } from "../utils/youtubeLink";
 import { getCached, saveCached } from "./cache";
 import { GeminiOptions } from "./gemini";
-import { translateYoutubeVideo } from "./geminiVideo";
+import { readScreenText, translateYoutubeVideo } from "./geminiVideo";
+import { logEvent } from "./log";
 import { isExhaustedToday, quotaUsedUpUntil, recordDailyQuota } from "./quota";
 import { getApiKey, getSettings } from "./settings";
 import { getCaptionTranscript, getVideoInfo } from "./transcript";
@@ -32,7 +33,23 @@ export async function geminiOptions(onProgress?: (message: string) => void): Pro
   };
 }
 
-/** Cache first, then captions + Gemini text translation, then Gemini video input. */
+/**
+ * Captions carry only the speech; text shown on screen (instructions, measurements)
+ * is read from the video separately and merged by time. If that extra look fails,
+ * the speech translation is kept as it is.
+ */
+async function withScreenText(options: GeminiOptions, url: string, lengthSeconds: number | null, translated: { sourceLanguage: string; cues: Cue[] }, onProgress: (message: string) => void) {
+  try {
+    const screen = await readScreenText(options, url, lengthSeconds, onProgress);
+    return screen.length ? { ...translated, cues: normalizeCues([...translated.cues, ...screen], lengthSeconds) } : translated;
+  } catch (error) {
+    if (error instanceof UserFacingError && error.code === "network") throw error;
+    logEvent(`Ekran yazıları okunamadı: ${error instanceof Error ? error.message : String(error)}`);
+    return translated;
+  }
+}
+
+/** Cache first, then captions + Gemini text translation (plus on-screen text), then Gemini video input. */
 export async function translateVideo(link: ParsedYoutubeLink, { onProgress, confirm }: PipelineCallbacks): Promise<TranslationResult | null> {
   onProgress("Daha önce çevrilmiş mi diye bakılıyor…");
   const saved = await getCached(link.videoId);
@@ -55,7 +72,7 @@ export async function translateVideo(link: ParsedYoutubeLink, { onProgress, conf
 
   try {
     const translated = useCaptions && captions
-      ? { ...await translateCaptions(options, captions, onProgress), method: "captions" as const }
+      ? { ...await withScreenText(options, link.canonicalUrl, info.lengthSeconds, await translateCaptions(options, captions, onProgress), onProgress), method: "captions" as const }
       : { ...await translateYoutubeVideo(options, link.canonicalUrl, info.lengthSeconds, onProgress), method: "gemini-video" as const };
     const result: TranslationResult = { ...base, ...translated, paragraphs: cuesToParagraphs(translated.cues) };
     await saveCached(result);

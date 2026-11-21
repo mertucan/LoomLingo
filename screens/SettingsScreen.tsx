@@ -5,6 +5,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { Button } from "../components/Button";
 import { Header } from "../components/Header";
 import { card, colors, font, radius } from "../components/theme";
+import { shareBackup } from "../services/backup";
 import { canReport, logEvent, sendReport } from "../services/log";
 import { getSettings, saveSettings } from "../services/settings";
 import { currentRelease } from "../services/updates";
@@ -19,6 +20,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [source, setSource] = useState(""); const [turkish, setTurkish] = useState(""); const [editingId, setEditingId] = useState<string | null>(null);
   const [piperSupported, setPiperSupported] = useState(false); const [installed, setInstalled] = useState<Record<string, boolean>>({});
+  const [backingUp, setBackingUp] = useState(false);
   const [downloading, setDownloading] = useState<{ id: PiperVoiceId; progress: number } | null>(null); const [sampling, setSampling] = useState(false);
   const refreshVoices = useCallback(async () => {
     setPiperSupported(await isPiperSupported());
@@ -26,6 +28,11 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   }, []);
   useEffect(() => { void getSettings().then(setSettings); void refreshVoices(); }, [refreshVoices]);
   if (!settings) return null;
+  const backUp = async () => {
+    setBackingUp(true);
+    try { await shareBackup(); } catch (e) { logEvent(`Yedek: ${e instanceof Error ? e.message : String(e)}`); Alert.alert("Yedeklenemedi", "Tekrar deneyin."); }
+    finally { setBackingUp(false); }
+  };
 
   const change = async (patch: Partial<Settings>) => { const next = { ...settings, ...patch }; setSettings(next); await saveSettings(next); };
   const chooseVoice = async (voice: VoiceId) => {
@@ -91,6 +98,10 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
       </View>
     </View>)}</View>}
 
+    <Text style={styles.section}>Yedek</Text>
+    <Button icon="cloud-upload-outline" label={backingUp ? "Hazırlanıyor…" : "Geçmişi Yedekle"} kind="secondary" disabled={backingUp} onPress={() => void backUp()} />
+    <Text style={styles.help}>Çevrilen videolar bir dosyaya kaydedilir; WhatsApp'tan gönderebilir ya da Drive'a kaydedebilirsiniz.</Text>
+
     <Text style={styles.section}>Yardım</Text>
     {canReport() && <Button icon="mail-outline" label="Sorun Bildir" kind="secondary" onPress={() => void sendReport().then(ok => { if (!ok) Alert.alert("E-posta uygulaması bulunamadı"); })} />}
     <Text style={styles.version}>Sürüm v{currentRelease}{Updates.createdAt && Updates.updateId ? ` · ${Updates.createdAt.toLocaleDateString("tr-TR")}` : ""}</Text>
@@ -112,6 +123,7 @@ const styles = StyleSheet.create({
   equals: { fontSize: font.heading, fontWeight: "800", color: colors.muted },
   add: { width: 58, height: 58, borderRadius: radius, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   termRow: { flexDirection: "row", alignItems: "center", gap: 16, minHeight: 56 },
+  help: { fontSize: font.caption, color: colors.muted, marginHorizontal: 4, marginBottom: 4 },
   version: { fontSize: font.caption, color: colors.muted, textAlign: "center", marginTop: 8 },
   termText: { flex: 1, fontSize: font.small, fontWeight: "600", color: colors.text }, termArrow: { color: colors.muted },
 });

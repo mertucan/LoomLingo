@@ -117,6 +117,7 @@ export function WatchScreen({ result, startAt, onBack, onRead, onSteps, onAsk, o
   const videoHeight = big ? height : Math.round(width * 9 / 16);
   const size = (big ? 24 : 26) * settings.fontScale;
   const subtitle = ad ? "Reklamdan sonra altyazı başlayacak…" : view.index < 0 ? "Başlatmak için videoya dokunun." : view.text;
+  const screenLabel = !ad && view.index >= 0 && view.screen && <Text style={styles.screenLabel}>📝 Ekranda yazan</Text>;
   const waiting = view.waiting && <Text style={styles.waiting}>{view.waiting === "voice" ? "Türkçe cümle tamamlanıyor…" : "Türkçe ses hazırlanıyor…"}</Text>;
   const fontStep = (delta: number) => void change({ fontScale: Math.min(1.8, Math.max(0.8, Math.round((settings.fontScale + delta) * 10) / 10)) });
 
@@ -127,11 +128,12 @@ export function WatchScreen({ result, startAt, onBack, onRead, onSteps, onAsk, o
     <View style={{ width: videoWidth, height: videoHeight }}>
       <YoutubeVideo ref={video} videoId={result.videoId} width={videoWidth} height={videoHeight} muted={voiceOn} startSeconds={startAt} onStatus={onStatus}
         onError={() => { logEvent(`Video oynatılamadı: ${result.videoId}`); setPlayerError("Bu video uygulamada oynatılamıyor. Metni okuyabilir ya da YouTube'da açabilirsiniz."); }} />
-      {big && view.index >= 0 && <View style={styles.overlay} pointerEvents="none"><Text style={[styles.subtitle, { fontSize: size, lineHeight: size * 1.35 }]}>{subtitle}</Text>{waiting}</View>}
+      {big && view.index >= 0 && <View style={styles.overlay} pointerEvents="none">{screenLabel}<Text style={[styles.subtitle, { fontSize: size, lineHeight: size * 1.35 }]}>{subtitle}</Text>{waiting}</View>}
       {big && <Pressable style={styles.exitBig} onPress={() => setBigScreen(false)} accessibilityRole="button" accessibilityLabel="Küçült"><Ionicons name="contract-outline" size={26} color="#fff" /></Pressable>}
     </View>
     {!big && <ScrollView contentContainerStyle={styles.content}>
       <View style={styles.subtitleBox} accessibilityLiveRegion="polite">
+        {screenLabel}
         <Text style={[styles.subtitle, { fontSize: size, lineHeight: size * 1.4 }]}>{subtitle}</Text>
         {waiting}
       </View>
@@ -169,6 +171,7 @@ const styles = StyleSheet.create({
   title: { fontSize: font.heading, fontWeight: "800", color: colors.text, marginBottom: 10 },
   subtitleBox: { backgroundColor: colors.subtitleBackground, minHeight: 180, paddingHorizontal: 20, paddingVertical: 18, justifyContent: "center", marginBottom: 12 },
   subtitle: { color: colors.subtitleText, fontWeight: "700", textAlign: "center" },
+  screenLabel: { color: "#FDE68A", fontSize: font.small, fontWeight: "800", textAlign: "center", marginBottom: 6 },
   waiting: { color: "#FDE68A", fontSize: font.small, textAlign: "center", marginTop: 10, fontWeight: "700" },
   notice: { fontSize: font.small, lineHeight: 25, color: colors.warning, fontWeight: "600", marginVertical: 6 },
   meta: { fontSize: font.caption, color: colors.muted, marginTop: 10, textAlign: "center" },

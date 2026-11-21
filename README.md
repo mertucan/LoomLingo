@@ -59,7 +59,15 @@ link ─► local history (cache) ─► YouTube captions ─► Gemini text tra
    - A "Yavaş" button plays the video at 0.75×; the player re-applies the speed if YouTube resets it. The voice sync follows the video's own clock.
    - Every video remembers where it was left ([services/positions.ts](services/positions.ts)) and continues from 3 seconds earlier. If it was barely started or nearly finished, it starts over.
    - Home and History show a red progress bar and "Kaldığı yer: 5:40".
-11. **Errors.** Every failure is shown in plain Turkish with a **Tekrar Dene** (retry) button. Failures covered: no internet, invalid link, video missing or not accessible, invalid or missing key, daily limit reached, and service busy. When a problem keeps happening, **Sorun bildir** (on the error card and in Settings) opens an e-mail with the app version, phone model and the last 25 logged events ([services/log.ts](services/log.ts)). The user only has to press send. The address comes from `EXPO_PUBLIC_SUPPORT_EMAIL` in `.env`.
+11. **Text on screen** ([services/geminiVideo.ts](services/geminiVideo.ts)). Some videos have no speech, only music and written steps. Gemini also reads text shown on screen; each line is marked as speech or screen text.
+   - Screen text gets a "📝 Ekranda yazan" label in the subtitle box and a 📝 in the reading view, and it is read aloud.
+   - Buttons named in an instruction keep their original name with a Turkish gloss, e.g. *"Manual Test" (Elle Test) butonuna basın*. Logos and menu text are left out.
+   - For captioned videos, one extra request per 10 minutes looks only for on-screen text that the speech does not already say. If it fails, the speech translation is kept.
+   - Tested on a 3.5-minute JEMA button-feeder video with only music and 21 written steps: all steps were found with their times in one request. High media resolution cost three times the tokens without finding more.
+12. **Backup** ([services/backup.ts](services/backup.ts)). Settings → "Geçmişi Yedekle" writes all translated videos, positions, the glossary and settings to one JSON file and opens the share sheet.
+   - Installing a new APK over the old one keeps everything anyway.
+   - The file is for uninstalling, resetting or changing phones.
+13. **Errors.** Every failure is shown in plain Turkish with a **Tekrar Dene** (retry) button. Failures covered: no internet, invalid link, video missing or not accessible, invalid or missing key, daily limit reached, and service busy. When a problem keeps happening, **Sorun bildir** (on the error card and in Settings) opens an e-mail with the app version, phone model and the last 25 logged events ([services/log.ts](services/log.ts)). The user only has to press send. The address comes from `EXPO_PUBLIC_SUPPORT_EMAIL` in `.env`.
 
 [services/pipeline.ts](services/pipeline.ts) wires these steps together. [services/gemini.ts](services/gemini.ts) holds the shared Gemini client and the textile-domain system instruction, which also carries the user's glossary.
 
