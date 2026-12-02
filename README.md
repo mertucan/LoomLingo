@@ -5,6 +5,8 @@ A personal-use Android app for watching YouTube videos in Turkish. You paste a l
 - **Free to run.** Gemini's free API tier, no backend, no paid services.
 - **Stack:** Expo SDK 57, React Native 0.86 and TypeScript. Android only. Installed as an APK built with EAS Build, not published on Google Play.
 
+> **Note.** This is a personal project. It is not affiliated with, endorsed by or connected to YouTube or Google. Captions and search use YouTube's unofficial Innertube endpoints, which can change or stop working at any time. To run it yourself you need your own Gemini API key (see below); none is included in this repository.
+
 ## Screenshots
 
 | Home | Watching (Turkish subtitle + voice) | Reading |
